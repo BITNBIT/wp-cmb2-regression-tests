@@ -75,3 +75,11 @@ Per proporre una prova aggiungi un caso sintetico con risultato atteso. Includi 
 Riferimenti: [CMB2 #1591](https://github.com/CMB2/CMB2/issues/1591), [wp_kses_post](https://developer.wordpress.org/reference/functions/wp_kses_post/), [update_metadata](https://developer.wordpress.org/reference/functions/update_metadata/).
 
 Licenza del codice di questo repository: GPL-2.0-or-later. Le dipendenze conservano le proprie licenze.
+
+## Diagnostica del percorso Windows
+
+Il riepilogo di Actions contiene il rapporto anche quando il confronto segnala un errore. I 40 controlli originali rimangono invariati. In più due editor ricevono lo stesso campione. Il campo lab_html mantiene il normale comportamento CMB2. Il campo lab_control preserva soltanto il percorso sintetico C:\Documenti\Scuola durante la preparazione del valore. Non è una patch da applicare a un sito.
+
+Per ogni salvataggio confrontare il testo nell'editor prima del clic, i metadati letti tramite WordPress, il valore osservato dal filtro CMB2 in fase di visualizzazione, il valore iniziale della textarea e il contenuto ricaricato in TinyMCE. La colonna di simulazione calcola separatamente l'effetto di stripslashes sul valore in ingresso. Non è una misura del risultato effettivo della funzione in produzione. Un dato assente resta n.d.
+
+Se al primo salvataggio il percorso è presente nel database e in ingresso a CMB2, ma assente nella textarea solo per lab_html, la fase di visualizzazione è da approfondire. Se anche il controllo fallisce, non attribuire il problema a una singola funzione. Provare WordPress 7.1 e 7.2 con la stessa versione PHP. Non modificare la sanitizzazione e non usare questi esempi su dati reali.

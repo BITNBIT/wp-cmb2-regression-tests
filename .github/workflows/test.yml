@@ -52,6 +52,17 @@ jobs:
           PHP_VERSION: ${{ inputs.php }}
           COMPONENT: ${{ matrix.target }}
         run: python run.py "$COMPONENT" --wp "$WP_VERSION" --php "$PHP_VERSION"
+      - name: Mostra risultati anche se il confronto fallisce
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(reports/*/report.md)
+          if (( ${#files[@]} )); then
+            cat "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Confronto non completato, nessun report disponibile." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

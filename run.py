@@ -86,19 +86,35 @@ def editor(driver, base, password, read):
     page.goto(base+'/wp-admin/post-new.php')
     page.locator('#title').fill('Avviso dimostrativo')
     page.locator('#lab_plain').fill(SAMPLE)
-    page.wait_for_function("() => window.tinymce && tinymce.get('lab_html') && tinymce.get('lab_html').initialized")
-    page.evaluate("s => {const e=tinymce.get('lab_html'); e.setContent(s); e.save()}", SAMPLE)
+    fields = ['lab_html', 'lab_control']
+    def wait_editors():
+        page.wait_for_function('ids => window.tinymce && ids.every(id => tinymce.get(id)?.initialized)', arg=fields)
+    def contents(key):
+        return page.evaluate('id => tinymce.get(id).getContent()', key)
+    wait_editors()
+    for key in fields:
+        page.evaluate('([id,s]) => {const e=tinymce.get(id); e.setContent(s); e.save()}', [key,SAMPLE])
+    trace = []
     post_id = page.locator('#post_ID').input_value()
     if not post_id.isdigit():
         raise ValueError('ID non valido')
     result = {}
     meta = {}
     for step in (1,2):
+        sent = {key:analyze(contents(key))['backslash'] for key in fields}
         with page.expect_navigation(wait_until='domcontentloaded'):
             page.locator('#save-post').click()
         expect(page.locator('#post_ID')).to_have_value(post_id)
-        page.wait_for_function("() => window.tinymce && tinymce.get('lab_html') && tinymce.get('lab_html').initialized")
+        wait_editors()
         meta = read(post_id)
+        seen = json.loads(page.locator('#bitnbit-observed').get_attribute('data-trace'))
+        for key in fields:
+            measure = seen.get(key,{}) if isinstance(seen,dict) else {}
+            trace.append(dict(step=step, field=key, before_click=sent[key],
+                database=analyze(meta[key])['backslash'],
+                cmb2_input=measure.get('incoming'), simulation=measure.get('simulation'),
+                textarea=analyze(page.locator('#'+key).evaluate('e => e.defaultValue'))['backslash'],
+                visual=analyze(contents(key))['backslash']))
         for key in ('lab_plain','lab_html'):
             if not meta[key]:
                 raise RuntimeError('Campo assente, controllare il laboratorio: '+key)
@@ -107,7 +123,7 @@ def editor(driver, base, password, read):
             for source, value in [('db',meta[key]),('editor',visible)]:
                 for check, ok in analyze(value).items():
                     result[f'{step}/{key}/{source}/{check}'] = ok
-    return dict(wordpress=meta['wp'], php=meta['php'], checks=result)
+    return dict(wordpress=meta['wp'], php=meta['php'], checks=result, trace=trace)
 
 def run_one(folder, ref, path, args, browser):
     cmd('git','checkout','-q',ref,'--',path,cwd=folder)
@@ -146,9 +162,23 @@ def publish(data, output):
         if label in data:
             x=data[label]
             lines.append(f"- {label} · {x['ref']} · WP {x['wordpress']} · PHP {x['php']}")
+    for side in ('before','after'):
+        rows=data.get(side,{}).get('trace',[])
+        if not rows:
+            continue
+        lines.extend(['','## Percorso Windows / '+side,'',
+            '| Salvataggio | Campo | Pre-click | DB | Ingresso CMB2 | Textarea | TinyMCE | Simulazione stripslashes |',
+            '|---|---|---|---|---|---|---|---|'])
+        for row in rows:
+            cols=['before_click','database','cmb2_input','textarea','visual','simulation']
+            vals=[{True:'OK',False:'KO',None:'n.d.'}[row[k]] for k in cols]
+            lines.append('| '+str(row['step'])+' | '+row['field']+' | '+' | '.join(vals)+' |')
+        lines.extend(['','lab_control è una prova separata sul solo testo sintetico. La simulazione è un calcolo parallelo.'])
     if 'error' in data:
         lines.extend(['','**Confronto non completato.** '+data['error']])
     if 'comparison' in data:
+        n=sum(data['after']['checks'].values())
+        lines.extend(['',f"**Esito dopo la patch: {n}/{len(data['comparison'])}.**"])
         lines.extend(['','| Verifica | Prima | Dopo | Valutazione |','|---|---|---|---|'])
         for k,v in data['comparison'].items():
             flags=['OK' if data[l]['checks'][k] else 'KO' for l in ('before','after')]

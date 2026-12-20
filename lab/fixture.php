@@ -9,6 +9,31 @@ add_action('cmb2_admin_init', static function () {
         'object_types' => ['post'], 'context' => 'normal', 'priority' => 'high',
     ]);
     $box->add_field(['id' => 'lab_plain', 'name' => 'Plain', 'type' => 'textarea']);
+    $box->add_field(['id' => 'lab_control', 'name' => 'Control (synthetic only)', 'type' => 'wysiwyg',
+        'options' => ['media_buttons' => false, 'textarea_rows' => 6]]);
     $box->add_field(['id' => 'lab_html', 'name' => 'HTML', 'type' => 'wysiwyg',
         'options' => ['media_buttons' => false, 'textarea_rows' => 6]]);
+});
+
+// Diagnostic twin. Never installed on a real site. Only the exact synthetic
+// path is protected during rendering. Storage and sanitization are unchanged.
+add_filter('cmb2_types_esc_wysiwyg', static function ($override, $value, $args) {
+    $id = $args['id'] ?? '';
+    if (!in_array($id, ['lab_html', 'lab_control'], true) || !is_string($value) || $override !== null) {
+        return $override;
+    }
+    $path = 'C:\\Documenti\\Scuola';
+    $GLOBALS['bitnbit_observed'][$id] = [
+        'incoming' => strpos($value, $path) !== false,
+        'simulation' => strpos(stripslashes($value), $path) !== false,
+    ];
+    if ($id === 'lab_control' && strpos($value, $path) !== false) {
+        return stripslashes(str_replace($path, addslashes($path), $value));
+    }
+    return $override;
+}, 99, 3);
+
+add_action('admin_footer', static function () {
+    echo '<div hidden id="bitnbit-observed" data-trace="' .
+        esc_attr(wp_json_encode($GLOBALS['bitnbit_observed'] ?? [])) . '"></div>';
 });

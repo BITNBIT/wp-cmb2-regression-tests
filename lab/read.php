@@ -8,5 +8,6 @@ if (!$id || get_post_type($id) !== 'post') { exit(2); }
 echo 'LABRESULT:' . wp_json_encode([
     'wp' => get_bloginfo('version'), 'php' => PHP_VERSION,
     'lab_plain' => get_post_meta($id, 'lab_plain', true),
+    'lab_control' => get_post_meta($id, 'lab_control', true),
     'lab_html' => get_post_meta($id, 'lab_html', true),
 ]);
