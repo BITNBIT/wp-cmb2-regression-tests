@@ -125,11 +125,23 @@ def editor(driver, base, password, read):
                     result[f'{step}/{key}/{source}/{check}'] = ok
     return dict(wordpress=meta['wp'], php=meta['php'], checks=result, trace=trace)
 
-def run_one(folder, ref, path, args, browser):
+def candidate_source(source):
+    old = "$field->escaped_value( 'stripslashes' )"
+    if source.count(old) != 1:
+        raise ValueError('Renderer WYSIWYG inatteso')
+    return source.replace(old, "$field->escaped_value( static function ( $value ) { return $value; } )")
+
+def candidate_ok(base, trial):
+    return len(base) == 40 and base.keys() == trial.keys() and all(v is True for v in trial.values())
+
+def run_one(folder, ref, path, args, browser, candidate=False):
     cmd('git','checkout','-q',ref,'--',path,cwd=folder)
     vendor = folder/path
     if not (vendor/'init.php').is_file() or any(p.is_symlink() for p in vendor.rglob('*')):
         raise RuntimeError('Copia CMB2 assente o con link')
+    if candidate:
+        renderer = vendor/'includes/types/CMB2_Type_Wysiwyg.php'
+        renderer.write_bytes(candidate_source(renderer.read_bytes().decode()).encode())
     name = 'bitnbit-'+secrets.token_hex(6)
     pw = secrets.token_urlsafe(34)+'!9aZ'
     env = dict(os.environ,LAB_WP=args.wp,LAB_PHP=args.php,LAB_PASSWORD=pw)
@@ -158,11 +170,11 @@ def publish(data, output):
     output.mkdir(exist_ok=True,parents=True)
     (output/'result.json').write_text(json.dumps(data,indent=2),encoding='utf8')
     lines=['# CMB2 / '+data['target'], '', 'WordPress '+data['wp']+' · PHP '+data['php'], '']
-    for label in ('before','after'):
+    for label in ('before','after','candidate'):
         if label in data:
             x=data[label]
             lines.append(f"- {label} · {x['ref']} · WP {x['wordpress']} · PHP {x['php']}")
-    for side in ('before','after'):
+    for side in ('before','after','candidate'):
         rows=data.get(side,{}).get('trace',[])
         if not rows:
             continue
@@ -185,6 +197,12 @@ def publish(data, output):
             lines.append(f'| {k} | {flags[0]} | {flags[1]} | {v} |')
         if 'corretto' not in data['comparison'].values():
             lines.extend(['','Nessun miglioramento dimostrato in questa esecuzione.'])
+    if 'candidate' in data:
+        trial=data['candidate']['checks']
+        lines.extend(['','### Candidato locale con renderer modificato',f"**{sum(trial.values())}/40**. Il commit di partenza è quello di after."])
+        for k,v in data['after']['checks'].items():
+            if trial.get(k) != v:
+                lines.append(f"- {k} · {v} → {trial.get(k)}")
     lines.extend(['','Solo fixture CMB2 in editor classico. Temi completi e REST non collaudati.'])
     md='\n'.join(lines)+'\n'
     (output/'report.md').write_text(md,encoding='utf8')
@@ -205,14 +223,15 @@ def main():
             folder=Path(tmp)
             parent,head,path=fetch(folder,args.target)
             with pw.chromium.launch() as browser:
-                for label,ref in [('before',parent),('after',head)]:
+                for label,ref in [('before',parent),('after',head),('candidate',head)]:
                     print(label,ref,flush=True)
-                    data[label]=dict(ref=ref,**run_one(folder,ref,path,args,browser))
+                    data[label]=dict(ref=ref,**run_one(folder,ref,path,args,browser,candidate=label=='candidate'))
                     if not all(data[label][key].startswith(args.__dict__[short]+'.') or data[label][key]==args.__dict__[short]
                                for key,short in [('wordpress','wp'),('php','php')]):
                         raise RuntimeError('Versione runtime diversa da quella richiesta')
             data['comparison']=classify(data['before']['checks'],data['after']['checks'])
-            return 0 if all(data['after']['checks'].values()) else 1
+            # Keep the original PR gate. Report the experimental result separately.
+            return 0 if all(data['after']['checks'].values()) and candidate_ok(data['after']['checks'],data['candidate']['checks']) else 1
     except Exception as exc:
         data['error']=type(exc).__name__+' · verificare il log locale'
         import traceback

@@ -1,0 +1,18 @@
+import unittest
+from run import candidate_source, candidate_ok
+
+class CandidateTests(unittest.TestCase):
+    def test_scoped(self):
+        old = "$field->escaped_value( 'stripslashes' )"
+        self.assertIn("return $value;", candidate_source(old))
+        for source in ("", old + old):
+            with self.assertRaises(ValueError):
+                candidate_source(source)
+
+    def test_same_checks_required(self):
+        base = {str(i): i > 2 for i in range(40)}
+        good = dict.fromkeys(base, True)
+        self.assertTrue(candidate_ok(base, good))
+        self.assertFalse(candidate_ok(base, base))
+        good.pop('0')
+        self.assertFalse(candidate_ok(base, good))
