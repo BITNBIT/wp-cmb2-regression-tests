@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: lab
+      MARIADB_USER: lab
+      MARIADB_PASSWORD: ${LAB_PASSWORD:?}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 4s
+      retries: 35
+    volumes:
+      - data:/var/lib/mysql
+  wp:
+    image: wordpress:${LAB_WP:?}-php${LAB_PHP:?}-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: lab
+      WORDPRESS_DB_USER: lab
+      WORDPRESS_DB_PASSWORD: ${LAB_PASSWORD:?}
+      WORDPRESS_CONFIG_EXTRA: |
+        define('DISABLE_WP_CRON', true);
+        define('WP_HTTP_BLOCK_EXTERNAL', true);
+        define('AUTOMATIC_UPDATER_DISABLED', true);
+        define('DISALLOW_FILE_MODS', true);
+    volumes:
+      - web:/var/www/html
+volumes:
+  web:
+  data:
