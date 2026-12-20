@@ -16,3 +16,11 @@ class CandidateTests(unittest.TestCase):
         self.assertFalse(candidate_ok(base, base))
         good.pop('0')
         self.assertFalse(candidate_ok(base, good))
+
+    def test_candidate_gate(self):
+        from run import verdict
+        base = {str(i): i > 2 for i in range(40)}
+        good = dict.fromkeys(base, True)
+        self.assertEqual(verdict(base, good), 0)
+        self.assertEqual(verdict(base, base), 1)
+        self.assertEqual(verdict(base, {}), 2)

@@ -134,6 +134,11 @@ def candidate_source(source):
 def candidate_ok(base, trial):
     return len(base) == 40 and base.keys() == trial.keys() and all(v is True for v in trial.values())
 
+def verdict(base, trial):
+    if len(base) != 40 or base.keys() != trial.keys():
+        return 2
+    return 0 if candidate_ok(base, trial) else 1
+
 def run_one(folder, ref, path, args, browser, candidate=False):
     cmd('git','checkout','-q',ref,'--',path,cwd=folder)
     vendor = folder/path
@@ -170,6 +175,9 @@ def publish(data, output):
     output.mkdir(exist_ok=True,parents=True)
     (output/'result.json').write_text(json.dumps(data,indent=2),encoding='utf8')
     lines=['# CMB2 / '+data['target'], '', 'WordPress '+data['wp']+' · PHP '+data['php'], '']
+    if 'candidate_comparison' in data:
+        lines.extend(['| Prima | PR | Candidato (esito del job) |','|---|---|---|',
+                      '| ' + ' | '.join(str(sum(data[k]['checks'].values()))+'/40' for k in ('before','after','candidate')) + ' |',''])
     for label in ('before','after','candidate'):
         if label in data:
             x=data[label]
@@ -190,14 +198,14 @@ def publish(data, output):
         lines.extend(['','**Confronto non completato.** '+data['error']])
     if 'comparison' in data:
         n=sum(data['after']['checks'].values())
-        lines.extend(['',f"**Esito dopo la patch: {n}/{len(data['comparison'])}.**"])
+        lines.extend(['',f"**PR di riferimento: {n}/{len(data['comparison'])}.**"])
         lines.extend(['','| Verifica | Prima | Dopo | Valutazione |','|---|---|---|---|'])
         for k,v in data['comparison'].items():
             flags=['OK' if data[l]['checks'][k] else 'KO' for l in ('before','after')]
             lines.append(f'| {k} | {flags[0]} | {flags[1]} | {v} |')
         if 'corretto' not in data['comparison'].values():
             lines.extend(['','Nessun miglioramento dimostrato in questa esecuzione.'])
-    if 'candidate' in data:
+    if 'candidate_comparison' in data:
         trial=data['candidate']['checks']
         lines.extend(['','### Candidato locale con renderer modificato',f"**{sum(trial.values())}/40**. Il commit di partenza è quello di after."])
         for k,v in data['after']['checks'].items():
@@ -230,8 +238,13 @@ def main():
                                for key,short in [('wordpress','wp'),('php','php')]):
                         raise RuntimeError('Versione runtime diversa da quella richiesta')
             data['comparison']=classify(data['before']['checks'],data['after']['checks'])
-            # Keep the original PR gate. Report the experimental result separately.
-            return 0 if all(data['after']['checks'].values()) and candidate_ok(data['after']['checks'],data['candidate']['checks']) else 1
+            baseline = data['after']['checks']
+            trial = data['candidate']['checks']
+            if verdict(baseline, trial) == 2:
+                raise ValueError('Confronto incompleto')
+            data['candidate_comparison'] = classify(baseline, trial)
+            print(f"PR {sum(baseline.values())}/40 | Candidato {sum(trial.values())}/40")
+            return verdict(baseline, trial)
     except Exception as exc:
         data['error']=type(exc).__name__+' · verificare il log locale'
         import traceback

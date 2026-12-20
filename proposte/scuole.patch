@@ -1,0 +1,11 @@
+--- a/inc/vendor/CMB2/includes/types/CMB2_Type_Wysiwyg.php
++++ b/inc/vendor/CMB2/includes/types/CMB2_Type_Wysiwyg.php
+@@ -24,7 +24,7 @@
+ 		$field = $this->field;
+ 		$a = $this->parse_args( 'wysiwyg', array(
+ 			'id'      => $this->_id( '', false ),
+-			'value'   => $field->escaped_value( 'stripslashes' ),
++			'value'   => $field->escaped_value( static function ( $value ) { return $value; } ),
+ 			'desc'    => $this->_desc( true ),
+ 			'options' => $field->options(),
+ 		) );
