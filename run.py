@@ -86,19 +86,35 @@ def editor(driver, base, password, read):
     page.goto(base+'/wp-admin/post-new.php')
     page.locator('#title').fill('Avviso dimostrativo')
     page.locator('#lab_plain').fill(SAMPLE)
-    page.wait_for_function("() => window.tinymce && tinymce.get('lab_html') && tinymce.get('lab_html').initialized")
-    page.evaluate("s => {const e=tinymce.get('lab_html'); e.setContent(s); e.save()}", SAMPLE)
+    fields = ['lab_html', 'lab_control']
+    def wait_editors():
+        page.wait_for_function('ids => window.tinymce && ids.every(id => tinymce.get(id)?.initialized)', arg=fields)
+    def contents(key):
+        return page.evaluate('id => tinymce.get(id).getContent()', key)
+    wait_editors()
+    for key in fields:
+        page.evaluate('([id,s]) => {const e=tinymce.get(id); e.setContent(s); e.save()}', [key,SAMPLE])
+    trace = []
     post_id = page.locator('#post_ID').input_value()
     if not post_id.isdigit():
         raise ValueError('ID non valido')
     result = {}
     meta = {}
     for step in (1,2):
+        sent = {key:analyze(contents(key))['backslash'] for key in fields}
         with page.expect_navigation(wait_until='domcontentloaded'):
             page.locator('#save-post').click()
         expect(page.locator('#post_ID')).to_have_value(post_id)
-        page.wait_for_function("() => window.tinymce && tinymce.get('lab_html') && tinymce.get('lab_html').initialized")
+        wait_editors()
         meta = read(post_id)
+        seen = json.loads(page.locator('#bitnbit-observed').get_attribute('data-trace'))
+        for key in fields:
+            measure = seen.get(key,{}) if isinstance(seen,dict) else {}
+            trace.append(dict(step=step, field=key, before_click=sent[key],
+                database=analyze(meta[key])['backslash'],
+                cmb2_input=measure.get('incoming'), simulation=measure.get('simulation'),
+                textarea=analyze(page.locator('#'+key).evaluate('e => e.defaultValue'))['backslash'],
+                visual=analyze(contents(key))['backslash']))
         for key in ('lab_plain','lab_html'):
             if not meta[key]:
                 raise RuntimeError('Campo assente, controllare il laboratorio: '+key)
@@ -107,13 +123,30 @@ def editor(driver, base, password, read):
             for source, value in [('db',meta[key]),('editor',visible)]:
                 for check, ok in analyze(value).items():
                     result[f'{step}/{key}/{source}/{check}'] = ok
-    return dict(wordpress=meta['wp'], php=meta['php'], checks=result)
+    return dict(wordpress=meta['wp'], php=meta['php'], checks=result, trace=trace)
 
-def run_one(folder, ref, path, args, browser):
+def candidate_source(source):
+    old = "$field->escaped_value( 'stripslashes' )"
+    if source.count(old) != 1:
+        raise ValueError('Renderer WYSIWYG inatteso')
+    return source.replace(old, "$field->escaped_value( static function ( $value ) { return $value; } )")
+
+def candidate_ok(base, trial):
+    return len(base) == 40 and base.keys() == trial.keys() and all(v is True for v in trial.values())
+
+def verdict(base, trial):
+    if len(base) != 40 or base.keys() != trial.keys():
+        return 2
+    return 0 if candidate_ok(base, trial) else 1
+
+def run_one(folder, ref, path, args, browser, candidate=False):
     cmd('git','checkout','-q',ref,'--',path,cwd=folder)
     vendor = folder/path
     if not (vendor/'init.php').is_file() or any(p.is_symlink() for p in vendor.rglob('*')):
         raise RuntimeError('Copia CMB2 assente o con link')
+    if candidate:
+        renderer = vendor/'includes/types/CMB2_Type_Wysiwyg.php'
+        renderer.write_bytes(candidate_source(renderer.read_bytes().decode()).encode())
     name = 'bitnbit-'+secrets.token_hex(6)
     pw = secrets.token_urlsafe(34)+'!9aZ'
     env = dict(os.environ,LAB_WP=args.wp,LAB_PHP=args.php,LAB_PASSWORD=pw)
@@ -142,19 +175,42 @@ def publish(data, output):
     output.mkdir(exist_ok=True,parents=True)
     (output/'result.json').write_text(json.dumps(data,indent=2),encoding='utf8')
     lines=['# CMB2 / '+data['target'], '', 'WordPress '+data['wp']+' · PHP '+data['php'], '']
-    for label in ('before','after'):
+    if 'candidate_comparison' in data:
+        lines.extend(['| Prima | PR | Candidato (esito del job) |','|---|---|---|',
+                      '| ' + ' | '.join(str(sum(data[k]['checks'].values()))+'/40' for k in ('before','after','candidate')) + ' |',''])
+    for label in ('before','after','candidate'):
         if label in data:
             x=data[label]
             lines.append(f"- {label} · {x['ref']} · WP {x['wordpress']} · PHP {x['php']}")
+    for side in ('before','after','candidate'):
+        rows=data.get(side,{}).get('trace',[])
+        if not rows:
+            continue
+        lines.extend(['','## Percorso Windows / '+side,'',
+            '| Salvataggio | Campo | Pre-click | DB | Ingresso CMB2 | Textarea | TinyMCE | Simulazione stripslashes |',
+            '|---|---|---|---|---|---|---|---|'])
+        for row in rows:
+            cols=['before_click','database','cmb2_input','textarea','visual','simulation']
+            vals=[{True:'OK',False:'KO',None:'n.d.'}[row[k]] for k in cols]
+            lines.append('| '+str(row['step'])+' | '+row['field']+' | '+' | '.join(vals)+' |')
+        lines.extend(['','lab_control è una prova separata sul solo testo sintetico. La simulazione è un calcolo parallelo.'])
     if 'error' in data:
         lines.extend(['','**Confronto non completato.** '+data['error']])
     if 'comparison' in data:
+        n=sum(data['after']['checks'].values())
+        lines.extend(['',f"**PR di riferimento: {n}/{len(data['comparison'])}.**"])
         lines.extend(['','| Verifica | Prima | Dopo | Valutazione |','|---|---|---|---|'])
         for k,v in data['comparison'].items():
             flags=['OK' if data[l]['checks'][k] else 'KO' for l in ('before','after')]
             lines.append(f'| {k} | {flags[0]} | {flags[1]} | {v} |')
         if 'corretto' not in data['comparison'].values():
             lines.extend(['','Nessun miglioramento dimostrato in questa esecuzione.'])
+    if 'candidate_comparison' in data:
+        trial=data['candidate']['checks']
+        lines.extend(['','### Candidato locale con renderer modificato',f"**{sum(trial.values())}/40**. Il commit di partenza è quello di after."])
+        for k,v in data['after']['checks'].items():
+            if trial.get(k) != v:
+                lines.append(f"- {k} · {v} → {trial.get(k)}")
     lines.extend(['','Solo fixture CMB2 in editor classico. Temi completi e REST non collaudati.'])
     md='\n'.join(lines)+'\n'
     (output/'report.md').write_text(md,encoding='utf8')
@@ -175,14 +231,20 @@ def main():
             folder=Path(tmp)
             parent,head,path=fetch(folder,args.target)
             with pw.chromium.launch() as browser:
-                for label,ref in [('before',parent),('after',head)]:
+                for label,ref in [('before',parent),('after',head),('candidate',head)]:
                     print(label,ref,flush=True)
-                    data[label]=dict(ref=ref,**run_one(folder,ref,path,args,browser))
+                    data[label]=dict(ref=ref,**run_one(folder,ref,path,args,browser,candidate=label=='candidate'))
                     if not all(data[label][key].startswith(args.__dict__[short]+'.') or data[label][key]==args.__dict__[short]
                                for key,short in [('wordpress','wp'),('php','php')]):
                         raise RuntimeError('Versione runtime diversa da quella richiesta')
             data['comparison']=classify(data['before']['checks'],data['after']['checks'])
-            return 0 if all(data['after']['checks'].values()) else 1
+            baseline = data['after']['checks']
+            trial = data['candidate']['checks']
+            if verdict(baseline, trial) == 2:
+                raise ValueError('Confronto incompleto')
+            data['candidate_comparison'] = classify(baseline, trial)
+            print(f"PR {sum(baseline.values())}/40 | Candidato {sum(trial.values())}/40")
+            return verdict(baseline, trial)
     except Exception as exc:
         data['error']=type(exc).__name__+' · verificare il log locale'
         import traceback

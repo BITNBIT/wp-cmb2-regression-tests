@@ -28,7 +28,7 @@ jobs:
       - run: php -l lab/fixture.php && php -l lab/read.php
       - run: LAB_WP=7.2 LAB_PHP=8.4 LAB_PASSWORD=example docker compose config --quiet
   browser:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -48,10 +48,21 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: Confronto in editor
         env:
-          WP_VERSION: ${{ inputs.wp }}
-          PHP_VERSION: ${{ inputs.php }}
+          WP_VERSION: ${{ inputs.wp || '7.2' }}
+          PHP_VERSION: ${{ inputs.php || '8.4' }}
           COMPONENT: ${{ matrix.target }}
         run: python run.py "$COMPONENT" --wp "$WP_VERSION" --php "$PHP_VERSION"
+      - name: Mostra risultati anche se il confronto fallisce
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(reports/*/report.md)
+          if (( ${#files[@]} )); then
+            cat "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Confronto non completato, nessun report disponibile." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

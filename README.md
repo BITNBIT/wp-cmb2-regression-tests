@@ -2,7 +2,18 @@
 
 Laboratorio indipendente di BITNBIT per confrontare il salvataggio dei campi HTML con le versioni di CMB2 incluse nei temi italiani per Comuni e Scuole. Il progetto non è affiliato a Developers Italia.
 
-**Stato iniziale** — I test unitari esercitano il confronto dei contenuti e la generazione del report. La prova in WordPress richiede un'esecuzione separata. Il repository non contiene risultati di collaudo dei due temi.
+## Risultati della [run 5](https://github.com/BITNBIT/wp-cmb2-regression-tests/actions/runs/50668397075)
+
+WordPress 7.2, PHP 8.4.29, editor classico, due salvataggi su contenuto sintetico.
+
+| Copia CMB2 | Prima | PR | PR con modifica al renderer |
+|---|---|---|---|
+| Comuni | 21/40 | 37/40 | 40/40 |
+| Scuole | 21/40 | 37/40 | 40/40 |
+
+Nel primo ciclo il percorso `C:\Documenti\Scuola` rimane nei metadati ma si perde nella textarea e in TinyMCE. Nel secondo ciclo manca anche nei metadati. Il candidato conserva il valore in entrambi i cicli passando una funzione identità a `escaped_value` al posto di `stripslashes` in `CMB2_Type_Wysiwyg.php`. La modifica riguarda solo la copia temporanea usata nel terzo confronto.
+
+La run 5 risulta rossa perché richiedeva anche 40/40 sulla PR di riferimento. Da questo aggiornamento il job browser valuta il candidato e pubblica separatamente tutti i punteggi. Restano da verificare i temi completi, REST, campi ripetibili e contenuti preesistenti.
 
 | Variante | Discussione | Modifica esaminata | Percorso isolato |
 |---|---|---|---|
@@ -11,11 +22,20 @@ Laboratorio indipendente di BITNBIT per confrontare il salvataggio dei campi HTM
 
 L'obiettivo è verificare se i link HTTPS, la classe CSS, gli apostrofi, gli accenti, i backslash e le celle di una tabella restano leggibili dopo **due salvataggi consecutivi**. Sono usati un post sintetico, un campo textarea e un editor visuale TinyMCE.
 
+## Materiale per la revisione
+
+| Copia | Dati originali della run 5 | Diff proposto sul commit della PR |
+|---|---|---|
+| Comuni | [JSON](evidence/run-5/comuni.json) | [Patch](proposte/comuni.patch) |
+| Scuole | [JSON](evidence/run-5/scuole.json) | [Patch](proposte/scuole.patch) |
+
+I diff riguardano il codice CMB2 incluso in ciascuna PR. Per riprodurre la prova usa il runner qui sotto, che applica la modifica in una copia temporanea. La simulazione di stripslashes nel report è un calcolo separato. Per verificare la conservazione del percorso usa le colonne database, textarea e visual del campo lab_html.
+
 ## Partire da GitHub
 
-In **Actions → CMB2 regression → Run workflow** seleziona il ramo main. Come prima prova scegli WordPress 7.2 e PHP 8.4. I due casi vengono eseguiti uno alla volta sui runner GitHub. Scarica gli artefatti reports-comuni e reports-scuole. Ripeti con WordPress 7.1 per cercare regressioni di compatibilità. PHP 8.2 e 8.3 sono selezionabili se i relativi tag Docker sono disponibili.
+In **Actions → CMB2 regression → Run workflow** seleziona il ramo che contiene questa versione. Come prima prova scegli WordPress 7.2 e PHP 8.4. I due casi vengono eseguiti uno alla volta sui runner GitHub. Scarica gli artefatti reports-comuni e reports-scuole. Ripeti con WordPress 7.1 per cercare regressioni di compatibilità. PHP 8.2 e 8.3 sono selezionabili se i relativi tag Docker sono disponibili.
 
-Su push e pull request girano solo test unitari, lint PHP e controllo della configurazione Compose. Un esito verde di questi controlli da solo non convalida la patch. I test browser richiedono l'avvio manuale.
+Le PR interne eseguono anche i test browser con WordPress 7.2 e PHP 8.4. Su push a main e PR da fork girano solo test unitari, lint PHP e controllo di Compose.
 
 ## Esecuzione locale facoltativa
 
@@ -66,7 +86,7 @@ In `reports/` ogni esecuzione scrive result.json, report.md e report.html. La ch
 | KO | KO | Problema irrisolto o limite della fixture |
 | OK | OK | Stabile, nessuna riproduzione del difetto in questo caso |
 
-Il codice di uscita è 0 se tutti i controlli finali passano, 1 se ne fallisce almeno uno e 2 se il confronto non è completo. Se nessun caso passa da KO a OK, evita di attribuire un miglioramento alla patch.
+Il codice di uscita è 0 se il candidato supera tutti i 40 controlli, 1 se ne fallisce almeno uno e 2 se il confronto non è completo. Se nessun caso passa da KO a OK, evita di attribuire un miglioramento alla patch.
 
 ## Contribuire
 
@@ -75,3 +95,11 @@ Per proporre una prova aggiungi un caso sintetico con risultato atteso. Includi 
 Riferimenti: [CMB2 #1591](https://github.com/CMB2/CMB2/issues/1591), [wp_kses_post](https://developer.wordpress.org/reference/functions/wp_kses_post/), [update_metadata](https://developer.wordpress.org/reference/functions/update_metadata/).
 
 Licenza del codice di questo repository: GPL-2.0-or-later. Le dipendenze conservano le proprie licenze.
+
+## Diagnostica del percorso Windows
+
+Il riepilogo di Actions contiene il rapporto anche quando il confronto segnala un errore. I 40 controlli originali rimangono invariati. In più due editor ricevono lo stesso campione. Il campo lab_html mantiene il normale comportamento CMB2. Il campo lab_control preserva soltanto il percorso sintetico C:\Documenti\Scuola durante la preparazione del valore. Non è una patch da applicare a un sito.
+
+Per ogni salvataggio confrontare il testo nell'editor prima del clic, i metadati letti tramite WordPress, il valore osservato dal filtro CMB2 in fase di visualizzazione, il valore iniziale della textarea e il contenuto ricaricato in TinyMCE. La colonna di simulazione calcola separatamente l'effetto di stripslashes sul valore in ingresso. Non è una misura del risultato effettivo della funzione in produzione. Un dato assente resta n.d.
+
+Se al primo salvataggio il percorso è presente nel database e in ingresso a CMB2, ma assente nella textarea solo per lab_html, la fase di visualizzazione è da approfondire. Se anche il controllo fallisce, non attribuire il problema a una singola funzione. Provare WordPress 7.1 e 7.2 con la stessa versione PHP. Non modificare la sanitizzazione e non usare questi esempi su dati reali.
