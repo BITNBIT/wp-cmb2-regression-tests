@@ -1,5 +1,6 @@
 """Compare the vendored CMB2 at a fixed PR commit and its direct parent."""
 import argparse
+import base64
 import html
 import json
 import os
@@ -62,7 +63,7 @@ def ready(url):
         time.sleep(1)
     raise RuntimeError('Installazione WordPress non pronta')
 
-def editor(driver, base, password, read):
+def editor(driver, base, password, read, seed):
     from playwright.sync_api import expect
     page = driver.new_page()
     page.set_default_timeout(20000)
@@ -84,6 +85,11 @@ def editor(driver, base, password, read):
     page.locator('#wp-submit').click()
     page.wait_for_url('**/wp-admin/**')
     page.goto(base+'/wp-admin/post-new.php')
+    draft_id = page.locator('#post_ID').input_value()
+    if not draft_id.isdigit():
+        raise ValueError('ID non valido')
+    seed(draft_id)
+    page.goto(base+'/wp-admin/post.php?post='+draft_id+'&action=edit')
     page.locator('#title').fill('Avviso dimostrativo')
     page.locator('#lab_plain').fill(SAMPLE)
     fields = ['lab_html', 'lab_control']
@@ -92,6 +98,12 @@ def editor(driver, base, password, read):
     def contents(key):
         return page.evaluate('id => tinymce.get(id).getContent()', key)
     wait_editors()
+    page.wait_for_function("() => tinymce.get('lab_legacy')?.initialized")
+    legacy = {}
+    for source, value in [('textarea', page.locator('#lab_legacy').evaluate('e => e.defaultValue')),
+                          ('editor', contents('lab_legacy'))]:
+        for check, ok in analyze(value).items():
+            legacy[f'legacy/{source}/{check}'] = ok
     for key in fields:
         page.evaluate('([id,s]) => {const e=tinymce.get(id); e.setContent(s); e.save()}', [key,SAMPLE])
     trace = []
@@ -123,20 +135,31 @@ def editor(driver, base, password, read):
             for source, value in [('db',meta[key]),('editor',visible)]:
                 for check, ok in analyze(value).items():
                     result[f'{step}/{key}/{source}/{check}'] = ok
-    return dict(wordpress=meta['wp'], php=meta['php'], checks=result, trace=trace)
+    return dict(wordpress=meta['wp'], php=meta['php'], checks=result, trace=trace, legacy=legacy)
+
+# Toglie gli slash solo se il valore può essere un output di addslashes():
+# identico a stripslashes per i contenuti legacy, conserva i backslash reali.
+RENDER_RULE = (
+    "static function ( $value ) { "
+    "if ( ! is_string( $value ) || false === strpos( $value, '\\\\' ) ) { return $value; } "
+    "$rest = preg_replace( '/\\\\\\\\[\\'\"\\\\\\\\0]/', '', $value ); "
+    "return ( null !== $rest && false === strpos( $rest, '\\\\' ) ) ? stripslashes( $value ) : $value; }"
+)
 
 def candidate_source(source):
     old = "$field->escaped_value( 'stripslashes' )"
     if source.count(old) != 1:
         raise ValueError('Renderer WYSIWYG inatteso')
-    return source.replace(old, "$field->escaped_value( static function ( $value ) { return $value; } )")
+    return source.replace(old, '$field->escaped_value( ' + RENDER_RULE + ' )')
 
 def candidate_ok(base, trial):
     return len(base) == 40 and base.keys() == trial.keys() and all(v is True for v in trial.values())
 
-def verdict(base, trial):
+def verdict(base, trial, legacy=None):
     if len(base) != 40 or base.keys() != trial.keys():
         return 2
+    if legacy is not None and (len(legacy) != 10 or not all(v is True for v in legacy.values())):
+        return 1
     return 0 if candidate_ok(base, trial) else 1
 
 def run_one(folder, ref, path, args, browser, candidate=False):
@@ -164,10 +187,15 @@ def run_one(folder, ref, path, args, browser, candidate=False):
         compose('cp',str(vendor),'wp:'+root+'/plugins/cmb2-lab')
         compose('cp','lab/fixture.php','wp:'+root+'/mu-plugins/fixture.php')
         compose('cp','lab/read.php','wp:/tmp/lab-read.php')
+        compose('cp','lab/seed.php','wp:/tmp/lab-seed.php')
+        def seed(post_id):
+            encoded = base64.b64encode(SAMPLE.encode()).decode()
+            if not compose('exec','-T','wp','php','/tmp/lab-seed.php',post_id,encoded).endswith('LABSEED:ok'):
+                raise RuntimeError('Valore legacy non preparato')
         def read(post_id):
             s = compose('exec','-T','wp','php','/tmp/lab-read.php',post_id)
             return json.loads(s.split('LABRESULT:')[-1])
-        return editor(browser,base,pw,read)
+        return editor(browser,base,pw,read,seed)
     finally:
         compose('down','--volumes','--remove-orphans')
 
@@ -211,6 +239,15 @@ def publish(data, output):
         for k,v in data['after']['checks'].items():
             if trial.get(k) != v:
                 lines.append(f"- {k} · {v} → {trial.get(k)}")
+    if any('legacy' in data.get(k,{}) for k in ('before','after','candidate')):
+        lines.extend(['','## Contenuti preesistenti salvati con slash in più (campo lab_legacy)','',
+                      '| Revisione | Textarea | TinyMCE |','|---|---|---|'])
+        for side in ('before','after','candidate'):
+            legacy=data.get(side,{}).get('legacy')
+            if legacy:
+                cols=[sum(v for k,v in legacy.items() if k.startswith(f'legacy/{s}/')) for s in ('textarea','editor')]
+                lines.append(f'| {side} | {cols[0]}/5 | {cols[1]}/5 |')
+        lines.extend(['','Misura separata dai 40 controlli. Il candidato deve ottenere 10/10.'])
     lines.extend(['','Solo fixture CMB2 in editor classico. Temi completi e REST non collaudati.'])
     md='\n'.join(lines)+'\n'
     (output/'report.md').write_text(md,encoding='utf8')
@@ -244,7 +281,9 @@ def main():
                 raise ValueError('Confronto incompleto')
             data['candidate_comparison'] = classify(baseline, trial)
             print(f"PR {sum(baseline.values())}/40 | Candidato {sum(trial.values())}/40")
-            return verdict(baseline, trial)
+            legacy = data['candidate'].get('legacy')
+            print('Contenuti preesistenti: '+' | '.join(f"{k} {sum(data[k]['legacy'].values())}/10" for k in ('before','after','candidate')))
+            return verdict(baseline, trial, legacy)
     except Exception as exc:
         data['error']=type(exc).__name__+' · verificare il log locale'
         import traceback

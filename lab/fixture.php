@@ -13,6 +13,8 @@ add_action('cmb2_admin_init', static function () {
         'options' => ['media_buttons' => false, 'textarea_rows' => 6]]);
     $box->add_field(['id' => 'lab_html', 'name' => 'HTML', 'type' => 'wysiwyg',
         'options' => ['media_buttons' => false, 'textarea_rows' => 6]]);
+    $box->add_field(['id' => 'lab_legacy', 'name' => 'Legacy (pre-slashed)', 'type' => 'wysiwyg',
+        'options' => ['media_buttons' => false, 'textarea_rows' => 6]]);
 });
 
 // Diagnostic twin. Never installed on a real site. Only the exact synthetic

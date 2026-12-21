@@ -13,6 +13,14 @@ WordPress 7.2, PHP 8.4.29, editor classico, due salvataggi su contenuto sintetic
 
 Nel primo ciclo il percorso `C:\Documenti\Scuola` rimane nei metadati ma si perde nella textarea e in TinyMCE. Nel secondo ciclo manca anche nei metadati. Il candidato conserva il valore in entrambi i cicli passando una funzione identità a `escaped_value` al posto di `stripslashes` in `CMB2_Type_Wysiwyg.php`. La modifica riguarda solo la copia temporanea usata nel terzo confronto.
 
+### Regola di visualizzazione retrocompatibile
+
+La funzione identità della run 5 avrebbe mostrato `\"` e `\'` nei contenuti salvati in passato con slash in più. Il candidato attuale toglie gli slash solo se il valore **può** essere un output di `addslashes()`, cioè contiene esclusivamente le coppie `\'`, `\"`, `\\`, `\0`. Su questi valori il risultato è identico a `stripslashes`; se resta un backslash isolato, come in `C:\Documenti\Scuola`, il valore è già pulito e viene mostrato così com'è. Nessun contenuto oggi corretto cambia aspetto. Il campo `lab_legacy` verifica nel browser un valore preesistente salvato con slash in più: il candidato deve ottenere 10/10 oltre ai 40 controlli. Patch: [Comuni](proposte/comuni.patch), [Scuole](proposte/scuole.patch), [CMB2 upstream](proposte/cmb2-upstream-1591.patch) sul ramo `develop` con test PHPUnit.
+
+### Il filtro `wp_kses_force_legacy_parser` non è un'alternativa
+
+In WordPress 7.2 il filtro vale già `true` per impostazione predefinita (`wp-includes/kses.php`, riga 990 del tag 7.2). Anche nel percorso legacy `wp_kses_hair()` analizza gli attributi con `WP_HTML_Tag_Processor` (riga 3123). Con l'ingresso slashato di `$_POST` il valore di `class=\"avviso\"` diventa `\&quot;avviso\&quot;`. Il difetto si corregge solo togliendo gli slash prima di `wp_kses_post()`, come fanno le PR #515 e #815.
+
 La run 5 risulta rossa perché richiedeva anche 40/40 sulla PR di riferimento. Da questo aggiornamento il job browser valuta il candidato e pubblica separatamente tutti i punteggi. Restano da verificare i temi completi, REST, campi ripetibili e contenuti preesistenti.
 
 | Variante | Discussione | Modifica esaminata | Percorso isolato |
