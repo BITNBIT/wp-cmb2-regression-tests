@@ -22,6 +22,7 @@ $campi = function ( $box ) use ( $p ) {
 	$box->add_field( array( 'id' => $p . 'wysiwyg', 'type' => 'wysiwyg' ) );
 	$box->add_field( array( 'id' => $p . 'textarea', 'type' => 'textarea' ) );
 	$box->add_field( array( 'id' => $p . 'small', 'type' => 'textarea_small' ) );
+	$box->add_field( array( 'id' => $p . 'oembed', 'type' => 'oembed' ) );
 	$box->add_field( array( 'id' => $p . 'apici', 'type' => 'textarea' ) );
 	$box->add_field( array( 'id' => $p . 'ripetibile', 'type' => 'textarea', 'repeatable' => true ) );
 	$g = $box->add_field( array( 'id' => $p . 'gruppo', 'type' => 'group' ) );
@@ -34,6 +35,7 @@ $atteso = array(
 	'wysiwyg'    => $html,
 	'textarea'   => $html,
 	'small'      => $html,
+	'oembed'     => $html,
 	'apici'      => str_replace( "'", '"', $apici ), // kses normalizza gli apici degli attributi.
 	'ripetibile' => array( $html, $html ),
 	'gruppo'     => array( array( 'testo' => $html ) ),

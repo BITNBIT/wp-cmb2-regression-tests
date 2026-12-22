@@ -43,7 +43,7 @@ function bnb_cmb2_kses_wp72( $override, $value ) {
 }
 
 if ( version_compare( get_bloginfo( 'version' ), '7.0-alpha', '>=' ) ) {
-	foreach ( array( 'wysiwyg', 'textarea', 'textarea_small' ) as $bnb_cmb2_tipo ) {
+	foreach ( array( 'wysiwyg', 'textarea', 'textarea_small', 'oembed' ) as $bnb_cmb2_tipo ) {
 		add_filter( "cmb2_sanitize_{$bnb_cmb2_tipo}", 'bnb_cmb2_kses_wp72', 20, 2 );
 	}
 	unset( $bnb_cmb2_tipo );

@@ -25,16 +25,31 @@ Una versione precedente di questo README diceva che il filtro vale già `true` e
 
 [`toppa/cmb2-kses-wp72.php`](toppa/cmb2-kses-wp72.php) è un file da copiare in `wp-content/mu-plugins/`. Usa i filtri `cmb2_sanitize_{tipo}` di CMB2, quindi non modifica il tema, non richiede una sua release e non cambia il comportamento di kses nel resto del sito. Per toglierla si cancella il file.
 
-Salvataggi reali con CMB2 in WordPress 7.2, post e pagine di opzioni, due cicli, 26 controlli sul database:
+Salvataggi reali con CMB2 in WordPress 7.2, post e pagine di opzioni, due cicli, 30 controlli sul database:
 
 | Copia CMB2 | Nessuna correzione | Filtro globale | Toppa mirata | PR |
 |---|---|---|---|---|
-| Comuni (2.11.0) | 2/26 | 22/26 | 26/26 | 26/26 |
-| Scuole (2.6.0) | 2/26 | 22/26 | 26/26 | 26/26 |
+| Comuni (2.11.0) | 2/30 | 26/30 | 30/30 | 30/30 |
+| Scuole (2.6.0) | 2/30 | 26/30 | 30/30 | 30/30 |
 
 I 4 controlli che il filtro globale non supera riguardano gli attributi tra apici singoli, come `class='avviso'`, possibili quando si scrive HTML a mano. Lo stesso caso fallisce già con WordPress 7.1 senza correzioni. L'editor visuale normalmente scrive virgolette doppie.
 
-Per ripetere la prova: `toppa/verifica.sh 7.2` (servono Git e PHP con `pdo_sqlite`). Limiti: controlla il database, non l'editor nel browser; carica la libreria CMB2 dei temi, non i temi completi; non copre la REST API. La toppa non recupera i contenuti già corrotti e non tratta la perdita dei backslash in visualizzazione.
+Per ripetere la prova: `toppa/verifica.sh 7.2` (servono Git e PHP con `pdo_sqlite`).
+
+#### Prova nei temi completi con Chrome
+
+Con il tema attivo in WordPress 7.2 ogni editor visuale CMB2 della scheda viene riempito, salvato due volte come bozza e riletto (`toppa/verifica_tema.py`, eseguito in locale il 22 dicembre 2026, non in CI). Editor integri dopo il secondo salvataggio:
+
+| Tema | Scheda | Nessuna correzione | Toppa mirata |
+|---|---|---|---|
+| Comuni 1.12.8 | Servizio | 0/12 | 12/12 |
+| Comuni 1.12.8 | Luogo, Notizia, Evento | non provata | 5/5, 1/1, 3/3 |
+| Scuole 2.18.3 | Servizio | 0/7 | 7/7 |
+| Scuole 2.18.3 | Luogo, Evento, Struttura | non provata | 1/1, 1/1, 1/1 |
+
+Nella scheda Servizio anche il filtro globale conserva tutti gli editor (12/12 e 7/7), perché l'editor visuale scrive virgolette doppie.
+
+Limiti: non copre la REST API, gli altri plugin installati su un sito reale e le altre schede. La toppa non recupera i contenuti già corrotti e non tratta la perdita dei backslash in visualizzazione.
 
 La run 5 risulta rossa perché richiedeva anche 40/40 sulla PR di riferimento. Da questo aggiornamento il job browser valuta il candidato e pubblica separatamente tutti i punteggi. Restano da verificare i temi completi, REST, campi ripetibili e contenuti preesistenti.
 
