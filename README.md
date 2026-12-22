@@ -17,9 +17,24 @@ Nel primo ciclo il percorso `C:\Documenti\Scuola` rimane nei metadati ma si perd
 
 La funzione identità della run 5 avrebbe mostrato `\"` e `\'` nei contenuti salvati in passato con slash in più. Il candidato attuale toglie gli slash solo se il valore **può** essere un output di `addslashes()`, cioè contiene esclusivamente le coppie `\'`, `\"`, `\\`, `\0`. Su questi valori il risultato è identico a `stripslashes`; se resta un backslash isolato, come in `C:\Documenti\Scuola`, il valore è già pulito e viene mostrato così com'è. Nessun contenuto oggi corretto cambia aspetto. Il campo `lab_legacy` verifica nel browser un valore preesistente salvato con slash in più: il candidato deve ottenere 10/10 oltre ai 40 controlli. Esito della [run 6](https://github.com/BITNBIT/wp-cmb2-regression-tests/actions/runs/50866020740) (WordPress 7.2, PHP 8.4): Comuni e Scuole con PR 37/40, candidato 40/40; contenuti preesistenti 10/10 in prima, PR e candidato. Patch: [Comuni](proposte/comuni.patch), [Scuole](proposte/scuole.patch), [CMB2 upstream](proposte/cmb2-upstream-1591.patch) sul ramo `develop` con test PHPUnit.
 
-### Il filtro `wp_kses_force_legacy_parser` non è un'alternativa
+### Il filtro `wp_kses_force_legacy_parser`: correzione
 
-In WordPress 7.2 il filtro vale già `true` per impostazione predefinita (`wp-includes/kses.php`, riga 990 del tag 7.2). Anche nel percorso legacy `wp_kses_hair()` analizza gli attributi con `WP_HTML_Tag_Processor` (riga 3123). Con l'ingresso slashato di `$_POST` il valore di `class=\"avviso\"` diventa `\&quot;avviso\&quot;`. Il difetto si corregge solo togliendo gli slash prima di `wp_kses_post()`, come fanno le PR #515 e #815.
+Una versione precedente di questo README diceva che il filtro vale già `true` e che non è un'alternativa. **Era sbagliato.** Il valore `true` in `kses.php` è solo l'argomento di partenza: WordPress 7.2 lo porta a `false` in `wp-includes/default-filters.php`, riga 309. Forzarlo a `true` recupera gli attributi tra virgolette doppie, perché il percorso legacy toglie `\"` in `wp_kses_split2()`. Grazie a enrimk per la segnalazione nella [PR #515](https://github.com/italia/design-comuni-wordpress-theme/pull/515).
+
+### Toppa temporanea mirata
+
+[`toppa/cmb2-kses-wp72.php`](toppa/cmb2-kses-wp72.php) è un file da copiare in `wp-content/mu-plugins/`. Usa i filtri `cmb2_sanitize_{tipo}` di CMB2, quindi non modifica il tema, non richiede una sua release e non cambia il comportamento di kses nel resto del sito. Per toglierla si cancella il file.
+
+Salvataggi reali con CMB2 in WordPress 7.2, post e pagine di opzioni, due cicli, 26 controlli sul database:
+
+| Copia CMB2 | Nessuna correzione | Filtro globale | Toppa mirata | PR |
+|---|---|---|---|---|
+| Comuni (2.11.0) | 2/26 | 22/26 | 26/26 | 26/26 |
+| Scuole (2.6.0) | 2/26 | 22/26 | 26/26 | 26/26 |
+
+I 4 controlli che il filtro globale non supera riguardano gli attributi tra apici singoli, come `class='avviso'`, possibili quando si scrive HTML a mano. Lo stesso caso fallisce già con WordPress 7.1 senza correzioni. L'editor visuale normalmente scrive virgolette doppie.
+
+Per ripetere la prova: `toppa/verifica.sh 7.2` (servono Git e PHP con `pdo_sqlite`). Limiti: controlla il database, non l'editor nel browser; carica la libreria CMB2 dei temi, non i temi completi; non copre la REST API. La toppa non recupera i contenuti già corrotti e non tratta la perdita dei backslash in visualizzazione.
 
 La run 5 risulta rossa perché richiedeva anche 40/40 sulla PR di riferimento. Da questo aggiornamento il job browser valuta il candidato e pubblica separatamente tutti i punteggi. Restano da verificare i temi completi, REST, campi ripetibili e contenuti preesistenti.
 

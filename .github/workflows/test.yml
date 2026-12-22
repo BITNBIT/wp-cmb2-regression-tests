@@ -27,6 +27,23 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - run: php -l lab/fixture.php && php -l lab/read.php && php -l lab/seed.php
       - run: LAB_WP=7.2 LAB_PHP=8.4 LAB_PASSWORD=example docker compose config --quiet
+  toppa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        wp: ['7.2', '7.1']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: php -l toppa/cmb2-kses-wp72.php && php -l toppa/verifica.php
+      - name: Salvataggi reali con CMB2
+        shell: bash
+        run: |
+          toppa/verifica.sh "${{ matrix.wp }}" | tee esito.txt
+          { echo '```'; cat esito.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   browser:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: unit
