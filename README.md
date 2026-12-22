@@ -49,7 +49,28 @@ Con il tema attivo in WordPress 7.2 ogni editor visuale CMB2 della scheda viene 
 
 Nella scheda Servizio anche il filtro globale conserva tutti gli editor (12/12 e 7/7), perché l'editor visuale scrive virgolette doppie.
 
-Limiti: non copre la REST API, gli altri plugin installati su un sito reale e le altre schede. La toppa non recupera i contenuti già corrotti e non tratta la perdita dei backslash in visualizzazione.
+Limiti: non copre la REST API, gli altri plugin installati su un sito reale e le altre schede. La toppa non recupera i contenuti già corrotti (vedi sotto) e non tratta la perdita dei backslash in visualizzazione.
+
+### Riparare i testi già rovinati
+
+[`riparatore/ripara-cmb2-wp72.php`](riparatore/ripara-cmb2-wp72.php) è un plugin da amministratore, in **Strumenti → Ripara testi CMB2**.
+
+1. Fai un backup del database e installa prima la toppa: finché i salvataggi rovinano i testi il plugin non ripara.
+2. Copia il file in `wp-content/plugins/` e attivalo.
+3. Controlla prima e dopo, spunta le righe e premi **Ripara i selezionati**. Le righe sicure sono già spuntate.
+4. Se qualcosa non va, **Annulla** riporta i testi a prima, tranne quelli modificati nel frattempo. Alla fine puoi disattivare il plugin.
+
+Legge solo i campi HTML registrati con CMB2 (contenuti, termini, utenti, opzioni, ripetibili e gruppi).
+
+| Danno | Riparazione |
+|---|---|
+| Virgolette in più in classi, tabelle, id, indirizzi relativi, email | Sicura |
+| Link al proprio sito senza `https:` | Sicura |
+| Altri link senza schema, numeri di telefono | Da confermare: `https:` e `tel:` sono ipotesi |
+| Classi, `rel`, `title` e `alt` con più parole | Resta solo la prima parola, le altre sono perse |
+| `style` (per esempio testo centrato), indirizzi con uno spazio o con altri due punti | Persi: vanno rimessi a mano o da un backup. Alcuni non lasciano traccia e non vengono segnalati |
+
+Verifica in CI con WordPress 7.2 e le copie CMB2 dei due temi: `riparatore/verifica.php` rovina i testi con il codice vero fino a cinque salvataggi, li ripara e li confronta con gli originali, 247 controlli per tema. La pagina è stata provata anche con Chrome nel tema Comuni, in locale. **Non è ancora stato provato su un sito reale**: usalo prima su una copia.
 
 La run 5 risulta rossa perché richiedeva anche 40/40 sulla PR di riferimento. Da questo aggiornamento il job browser valuta il candidato e pubblica separatamente tutti i punteggi. Restano da verificare i temi completi, REST, campi ripetibili e contenuti preesistenti.
 

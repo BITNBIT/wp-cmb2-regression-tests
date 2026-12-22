@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: php -l toppa/cmb2-kses-wp72.php && php -l toppa/verifica.php
+      - run: php -l toppa/cmb2-kses-wp72.php && php -l toppa/verifica.php && php -l riparatore/ripara-cmb2-wp72.php
       - name: Salvataggi reali con CMB2
         shell: bash
         run: |

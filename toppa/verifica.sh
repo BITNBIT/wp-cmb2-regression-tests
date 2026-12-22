@@ -39,4 +39,11 @@ prova() { # tema commit percorso
 }
 prova comuni 8f25350917d3246574b6dbc1abf343569a7bb8f3 inc/lib/CMB2
 prova scuole 15382a51a1613ea5eb84499ddc4b002615d51ee8 inc/vendor/CMB2
+if [ "$WP" != 7.1 ]; then # Il danno da riparare nasce con la 7.2.
+  rm -rf "$T/wp/wp-content/mu-plugins"
+  for t in comuni:inc/lib/CMB2 scuole:inc/vendor/CMB2; do
+    printf 'riparatore %s: ' "${t%%:*}"
+    php -d display_errors=stderr "$QUI/../riparatore/verifica.php" "$T/wp" "$T/${t%%:*}-prima/${t#*:}" || ko=1
+  done
+fi
 exit $ko
