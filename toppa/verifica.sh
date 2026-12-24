@@ -29,16 +29,25 @@ ko=0
 prova() { # tema commit percorso
   prendi "https://github.com/italia/design-$1-wordpress-theme.git" "$2" "$T/$1-pr" 2
   cp -r "$T/$1-pr" "$T/$1-prima"; git -C "$T/$1-prima" checkout -q HEAD^
-  for v in nessuna filtro toppa pr; do
-    if [ "$v" = pr ]; then c="$T/$1-pr/$3"; else c="$T/$1-prima/$3"; fi
+  misura "$1" "$T/$1-prima/$3" nessuna filtro toppa
+  misura "$1" "$T/$1-pr/$3" pr
+}
+misura() { # nome cartella-CMB2 varianti...
+  local nome=$1 c=$2 v r; shift 2
+  for v in "$@"; do
     rm -rf "$T/wp/wp-content/mu-plugins"; mkdir "$T/wp/wp-content/mu-plugins"
     [ "$v" != toppa ] || cp "$QUI/cmb2-kses-wp72.php" "$T/wp/wp-content/mu-plugins/"
     r=$(php -d error_reporting=8191 -d display_errors=stderr "$QUI/verifica.php" "$T/wp" "$c" "$v")
-    php -r '$r=json_decode($argv[2],true);$k=array_keys(array_filter($r["controlli"],fn($x)=>!$x));printf("%-7s WP %s CMB2 %-7s %-8s %d/%d kses %s%s\n",$argv[1],$r["wordpress"],$r["cmb2"],$r["variante"],count($r["controlli"])-count($k),count($r["controlli"]),$r["kses_globale"],$k?"  KO: ".implode(", ",$k):"");exit($k?1:0);' "$1" "$r" || { [ "$v" != toppa ] || ko=1; }
+    php -r '$r=json_decode($argv[2],true);$k=array_keys(array_filter($r["controlli"],fn($x)=>!$x));printf("%-7s WP %s CMB2 %-7s %-8s %d/%d kses %s%s\n",$argv[1],$r["wordpress"],$r["cmb2"],$r["variante"],count($r["controlli"])-count($k),count($r["controlli"]),$r["kses_globale"],$k?"  KO: ".implode(", ",$k):"");exit($k?1:0);' "$nome" "$r" || { [ "$v" != toppa ] || ko=1; }
   done
 }
 prova comuni 8f25350917d3246574b6dbc1abf343569a7bb8f3 inc/lib/CMB2
 prova scuole 15382a51a1613ea5eb84499ddc4b002615d51ee8 inc/vendor/CMB2
+# Con il plugin CMB2 attivo parte la copia più recente, non quella del tema.
+prendi https://github.com/CMB2/CMB2.git c4d9cfa1a1a8707b22140a5bec1749b74f9829f0 "$T/plugin" # 2.13.5
+prendi https://github.com/CMB2/CMB2.git 125c8e2bd035f8b3ff1f84d6dd30e04b6515f9a2 "$T/upstream" # CMB2#1592
+misura plugin "$T/plugin" nessuna filtro toppa
+misura '#1592' "$T/upstream" pr toppa
 if [ "$WP" != 7.1 ]; then # Il danno da riparare nasce con la 7.2.
   rm -rf "$T/wp/wp-content/mu-plugins"
   for t in comuni:inc/lib/CMB2 scuole:inc/vendor/CMB2; do

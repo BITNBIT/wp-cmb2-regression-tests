@@ -34,6 +34,16 @@ Salvataggi reali con CMB2 in WordPress 7.2, post e pagine di opzioni, due cicli,
 
 I 4 controlli che il filtro globale non supera riguardano gli attributi tra apici singoli, come `class='avviso'`, possibili quando si scrive HTML a mano. Lo stesso caso fallisce già con WordPress 7.1 senza correzioni. L'editor visuale normalmente scrive virgolette doppie.
 
+#### Se sul sito c'è anche il plugin CMB2
+
+Quando ci sono più copie di CMB2 parte la più recente. Con il plugin CMB2 2.13.5 attivo viene usato quello e non la copia dentro al tema, quindi la correzione delle PR #515 e #815 viene saltata. La 2.13.5 il difetto ce l'ha ancora: la correzione è proposta in [CMB2#1592](https://github.com/CMB2/CMB2/pull/1592).
+
+La toppa funziona anche in questo caso, e può restare insieme alla correzione di CMB2 senza fare danni. Con WordPress 7.2:
+
+| Copia CMB2 | Nessuna correzione | Toppa mirata | #1592 | #1592 e toppa |
+|---|---|---|---|---|
+| Plugin 2.13.5 | 2/30 | 30/30 | 30/30 | 30/30 |
+
 Per ripetere la prova: `toppa/verifica.sh 7.2` (servono Git e PHP con `pdo_sqlite`).
 
 #### Prova nei temi completi con Chrome
